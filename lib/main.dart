@@ -1423,7 +1423,7 @@ class _FullCounterAppState extends State<FullCounterApp> {
                                 child: ListTile(
                                   leading: const CircleAvatar(backgroundColor: Colors.orange, child: Icon(Icons.person, color: Colors.white, size: 18)),
                                   title: Text('${w['name']} (${w['staff_id']})', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  subtitle: Text('लॉगिन पिन: ${w['pin']}'),
+                                  subtitle: const Text('लॉगिन पिन: •••• (सुरक्षा हेतु छिपाया गया)'),
                                   trailing: IconButton(
                                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                                     onPressed: () async {
@@ -1458,7 +1458,7 @@ class _FullCounterAppState extends State<FullCounterApp> {
                                 child: ListTile(
                                   leading: const CircleAvatar(backgroundColor: Colors.teal, child: Icon(Icons.restaurant, color: Colors.white, size: 18)),
                                   title: Text('${c['name']} (${c['staff_id']})', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  subtitle: Text('लॉगिन पिन: ${c['pin']}'),
+                                  subtitle: const Text('लॉगिन पिन: •••• (सुरक्षा हेतु छिपाया गया)'),
                                   trailing: IconButton(
                                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                                     onPressed: () async {
@@ -2159,6 +2159,9 @@ class _FullCounterAppState extends State<FullCounterApp> {
     final customerNameCtrl = TextEditingController();
     final customerPhoneCtrl = TextEditingController();
     bool isSubmitting = false;
+    // Keep an idempotency key for the exact bill payload while this dialog is open.
+    String? pendingBillFingerprint;
+    String? pendingBillNo;
 
     showDialog(
       context: context,
@@ -2182,7 +2185,7 @@ class _FullCounterAppState extends State<FullCounterApp> {
             setDState(() => isSubmitting = true);
 
             final String currentWaiterId = tableWaiterMap[tbl] ?? 'SELF_COUNTER';
-            final String generatedBillNo = 'BILL-${DateTime.now().millisecondsSinceEpoch}';
+
             final String source = isParcel ? 'PARCEL P-${tbl - 900}' : 'Table T-$tbl';
             final String customerName = customerNameCtrl.text.trim();
             final String customerPhone = customerPhoneCtrl.text.trim();
@@ -2204,6 +2207,25 @@ class _FullCounterAppState extends State<FullCounterApp> {
                 'total_price': price * quantity,
               };
             }).toList();
+
+            final billFingerprint = jsonEncode({
+              'store_code': widget.storeCode,
+              'table_no': tbl,
+              'waiter_id': isParcel ? 'PARCEL' : currentWaiterId,
+              'cashier_partner_id': _currentPartnerId,
+              'cashier_partner_name': _currentPartnerName,
+              'payment_mode': mode,
+              'discount_pct': enteredPct,
+              'discount_amt': discountAmt,
+              'customer_name': customerName,
+              'customer_phone': customerPhone,
+              'items': itemsToInsert,
+            });
+            if (pendingBillFingerprint != billFingerprint || pendingBillNo == null) {
+              pendingBillFingerprint = billFingerprint;
+              pendingBillNo = 'BILL-${DateTime.now().microsecondsSinceEpoch}';
+            }
+            final String generatedBillNo = pendingBillNo!;
 
             try {
               final result = await Supabase.instance.client.rpc(

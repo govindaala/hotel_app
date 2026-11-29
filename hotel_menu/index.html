@@ -76,10 +76,26 @@
     const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const urlParams = new URLSearchParams(window.location.search);
-    const storeCode = (urlParams.get('store') || '111').toUpperCase();
-    const tableNo = parseInt(urlParams.get('table')) || 1;
+    const rawStoreCode = (urlParams.get('store') || '').trim();
+    const rawTableNo = (urlParams.get('table') || '').trim();
+    const storeCode = rawStoreCode.toUpperCase();
+    const parsedTableNo = /^\d+$/.test(rawTableNo) ? Number(rawTableNo) : NaN;
+    const tableNo = Number.isSafeInteger(parsedTableNo) && parsedTableNo > 0 && parsedTableNo <= 999
+      ? parsedTableNo
+      : NaN;
+    const validQrTarget = /^[A-Z0-9_-]{1,64}$/.test(storeCode) && Number.isSafeInteger(tableNo);
 
-    document.getElementById('tableBadge').innerText = `Table T-${tableNo}`;
+    const tableBadge = document.getElementById('tableBadge');
+    const submitButton = document.getElementById('submitBtn');
+    if (validQrTarget) {
+      tableBadge.innerText = `Table T-${tableNo}`;
+    } else {
+      tableBadge.innerText = 'अमान्य QR';
+      document.getElementById('hotelTitle').innerText = 'अमान्य टेबल QR';
+      document.getElementById('menuContainer').innerHTML =
+        '<div style="text-align:center;color:#b91c1c;margin:40px 16px;">यह QR लिंक अधूरा या अमान्य है। कृपया होटल से सही टेबल QR लें।</div>';
+      submitButton.disabled = true;
+    }
 
     let allItems = [];
     let activeCat = 'ALL';
@@ -225,6 +241,10 @@
     }
 
     async function submitTableOrder() {
+      if (!validQrTarget) {
+        alert('अमान्य QR लिंक। कृपया होटल से सही टेबल QR लें।');
+        return;
+      }
       const itemsList = Object.values(cart);
       if (itemsList.length === 0) return;
 
@@ -259,7 +279,7 @@
       }
     }
 
-    initMenu();
+    if (validQrTarget) initMenu();
   </script>
 </body>
 </html>
