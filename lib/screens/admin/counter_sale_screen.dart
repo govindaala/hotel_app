@@ -10,6 +10,7 @@ import '../../receipt_generator.dart';
 import '../../services/usb_printer_service.dart';
 import '../../services/offline_database.dart';
 import '../../services/counter_inventory_validation.dart';
+import '../../services/counter_inventory_refresh_policy.dart';
 
 class CounterSaleScreen extends StatefulWidget {
   final String storeCode;
@@ -495,8 +496,25 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
           }
         }
       } catch (error) {
-        // Keep the locally cached stock for LAN/offline sales if the cloud cannot be reached.
-        debugPrint('Could not refresh inventory before checkout; using cached stock: $error');
+        if (!isOfflineInventoryRefreshTransportFailure(error)) {
+          // Authorization, server and malformed-response errors are not offline.
+          // Selling against cached stock after one of these errors can oversell.
+          debugPrint('Inventory refresh failed; blocking checkout: $error');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'सर्वर से स्टॉक सत्यापन नहीं हो सका। कैश्ड स्टॉक पर बिक्री रोक दी गई है; समस्या ठीक करके दोबारा प्रयास करें।',
+                ),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+          return;
+        }
+
+        // Only transport failures may use the locally cached stock for offline sales.
+        debugPrint('Inventory refresh unavailable; using cached stock: $error');
       }
     }
 
