@@ -30,6 +30,8 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
   bool _isProcessingCheckout = false;
   bool _isLookingUpCustomer = false;
   String? fetchErrorMessage;
+  String? _pendingDirectSaleFingerprint;
+  String? _pendingDirectSaleBillNo;
   final TextEditingController _customerNameController = TextEditingController();
   final TextEditingController _customerPhoneController = TextEditingController();
 
@@ -59,6 +61,22 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
     if (digits.length == 10) return '91$digits';
     if (digits.length == 12 && digits.startsWith('91')) return digits;
     return '';
+  }
+
+  String _directSaleFingerprint(String mode) {
+    return jsonEncode({
+      'store_code': widget.storeCode,
+      'payment_mode': mode,
+      'customer_name': _customerNameController.text.trim(),
+      'customer_phone': _customerPhoneController.text.trim(),
+      'items': cart.values.map((item) => {
+        'id': item['id']?.toString(),
+        'name': item['name']?.toString(),
+        'variant': item['variant']?.toString(),
+        'price': item['price'],
+        'qty': item['qty'],
+      }).toList(),
+    });
   }
 
   Future<void> _lookupCustomerByPhone() async {
@@ -556,7 +574,14 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
         tableOrderCreatedAt = createdKot['created_at'].toString();
       } else {
         final paymentMode = mode == 'UPI' ? 'UPI' : 'CASH';
-        final billNo = 'POS-${DateTime.now().millisecondsSinceEpoch}';
+        final fingerprint = _directSaleFingerprint(mode);
+        if (_pendingDirectSaleFingerprint != fingerprint ||
+            _pendingDirectSaleBillNo == null) {
+          _pendingDirectSaleFingerprint = fingerprint;
+          _pendingDirectSaleBillNo =
+              'POS-${DateTime.now().microsecondsSinceEpoch}';
+        }
+        final billNo = _pendingDirectSaleBillNo!;
         directSaleBillNo = billNo;
         final customerName = _customerNameController.text.trim();
         final customerPhone = _customerPhoneController.text.trim();
@@ -661,6 +686,8 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
       if (mounted) {
         setState(() {
           cart.clear();
+          _pendingDirectSaleFingerprint = null;
+          _pendingDirectSaleBillNo = null;
           _customerNameController.clear();
           _customerPhoneController.clear();
         });
