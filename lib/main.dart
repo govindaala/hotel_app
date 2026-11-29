@@ -2159,9 +2159,9 @@ class _FullCounterAppState extends State<FullCounterApp> {
     final customerNameCtrl = TextEditingController();
     final customerPhoneCtrl = TextEditingController();
     bool isSubmitting = false;
-    // Keep the same idempotency key while this settlement dialog is open,
-    // including a retry after an ambiguous network timeout.
-    final String generatedBillNo = 'BILL-${DateTime.now().microsecondsSinceEpoch}';
+    // Keep an idempotency key for the exact bill payload while this dialog is open.
+    String? pendingBillFingerprint;
+    String? pendingBillNo;
 
     showDialog(
       context: context,
@@ -2207,6 +2207,22 @@ class _FullCounterAppState extends State<FullCounterApp> {
                 'total_price': price * quantity,
               };
             }).toList();
+
+            final billFingerprint = jsonEncode({
+              'store_code': widget.storeCode,
+              'table_no': tbl,
+              'payment_mode': mode,
+              'discount_pct': enteredPct,
+              'discount_amt': discountAmt,
+              'customer_name': customerName,
+              'customer_phone': customerPhone,
+              'items': itemsToInsert,
+            });
+            if (pendingBillFingerprint != billFingerprint || pendingBillNo == null) {
+              pendingBillFingerprint = billFingerprint;
+              pendingBillNo = 'BILL-${DateTime.now().microsecondsSinceEpoch}';
+            }
+            final String generatedBillNo = pendingBillNo!;
 
             try {
               final result = await Supabase.instance.client.rpc(
