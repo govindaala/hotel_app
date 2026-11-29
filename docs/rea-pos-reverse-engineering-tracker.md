@@ -1,6 +1,6 @@
 # REA-driven restaurant POS reverse-engineering tracker
 
-**Last updated:** 2026-11-28 15:41 IST  
+**Last updated:** 2026-11-29 15:12 IST  
 **AALA repository baseline:** `main` at `d40bb50c48f48ca27982350e743b5f5006b859bf`  
 **Purpose:** Maintain an evidence-led, lawful comparison of restaurant POS workflows and turn verified findings into small, independently implemented AALA improvements. This is a research tracker, not a feature-parity claim or market-share ranking.
 
@@ -419,3 +419,55 @@ The 15-target shortlist in Section 2 remains unchanged. Three target groups rece
 5. Next tool step: make Node >=22.23.4 available in a network-enabled isolated environment, then run REA against the AALA APK digest before arranging authorized competitor app/demos.
 
 No main merge/push, production deploy/data/schema change, workflow/settings/secrets change, release/tag mutation or paid resource was made.
+
+
+## Daily delta — 2026-11-29
+
+### AALA implementation and audit evidence
+
+- **Code branch:** `fix/block-stale-counter-inventory-2026-11-27`, PR [#37](https://github.com/govindaala/hotel_app/pull/37), main base remains `d40bb50c48f48ca27982350e743b5f5006b859bf`.
+- **Application code/test files changed:**
+  - `test/services/counter_inventory_refresh_policy_test.dart`: test-first cases for socket, timeout and HTTP-client transport failures (offline cache fallback allowed) versus backend, parse and unexpected failures (fallback denied).
+  - `lib/services/counter_inventory_refresh_policy.dart`: pure policy `isOfflineInventoryRefreshTransportFailure(Object)`, recognizing only `SocketException`, `TimeoutException` and `http.ClientException`.
+  - `lib/screens/admin/counter_sale_screen.dart`: checkout stock-refresh catch now falls back to local stock only for those transport failures. Unknown/backend/authorization/parse failures show a Hindi blocking message and return before proceeding to billing/stock deduction.
+- Earlier behavior: every exception in the stock-refresh request fell through to cached-stock checkout. New behavior preserves deliberate offline transport fallback but fails closed for server and data-shape failures.
+- User-facing effect: a revoked permission, server rejection, bad response or programming error will no longer be silently treated as an internet outage. A genuine socket/timeout/HTTP-client connection failure retains the existing offline route.
+- Acceptance cases: (1) socket exception permits cached-stock route; (2) timeout permits it; (3) HTTP-client transport exception permits it; (4) backend 403-like exception, invalid payload and unexpected state do not permit fallback and stop checkout.
+- Code integration commit: [`4c824fc`](https://github.com/govindaala/hotel_app/commit/4c824fcdf834b62abebae5b4dc9488d9c406bbeb). Test-first commit: [`9e6fa13`](https://github.com/govindaala/hotel_app/commit/9e6fa13bd96496f8d51a111a60ac42c84e09d172). Policy helper commit: [`68b2ba1`](https://github.com/govindaala/hotel_app/commit/68b2ba1858cec3c689dd5b0f90e39aca00002e50).
+- **Local verification not available:** `flutter test test/services/counter_inventory_refresh_policy_test.dart` and `flutter analyze` each exited 127 because `flutter: command not found`; `dart` is also absent. The existing APK workflow does not execute Dart tests. Do not interpret a successful APK build as a passed unit test.
+- Rollback before merge: revert the screen integration commit first, then helper, then test commit; no schema or persisted-data migration is involved.
+
+### REA current-state recheck
+
+- Canonical repository remains [morluto/rea](https://github.com/morluto/rea): owner `morluto`, README title **REA: Reverse Engineer Anything**, package repository URL `git+https://github.com/morluto/rea.git`, MIT license, and README purpose all agree.
+- Current main source HEAD is [`4dafa3a`](https://github.com/morluto/rea/commit/4dafa3a58e0b7d023798bc669142be0b3f259b43), pushed 2026-11-29 03:05 UTC. The latest changes concern setup/launcher identity when a registration points at another Node runtime; no updated Flutter APK provider was indicated by that commit. The current Flutter provider and [Flutter analysis guide](https://github.com/morluto/rea/blob/main/docs/guides/android/flutter-analysis.md) were re-read for the exact static-APK workflow.
+- Package remains `rea-agents 6.10.1`, MIT, requiring Node `^22.23.4 || ^24.22.1 || >=26.12.1`. Latest published release remains [6.10.1](https://github.com/morluto/rea/releases/tag/rea-agents-6.10.1), published 2026-11-20; the 2026-11-29 commits are newer source commits, not a new release. Recent public issue list was checked; no verified POS-app-specific issue was used.
+- Current runtime is Node `v22.16.0`, below minimum; no `rea` executable/package is installed or cached, and `adb`, Flutter and Dart are absent. DNS lookup for `nodejs.org` returned no address. Therefore the REA CLI was **not executed** today.
+- Readiness improved: the AALA candidate APK is now present at `/mnt/data/AALA-POS-PR-301.apk`, SHA-256 `6bfc1a7311a0b11a78dce23b41f819426eadb41d7241c984498a434588b99e38`; `unzip -t` passed with no compressed-data errors. REA's Flutter build identification/AOT inspection is a static local-APK operation and does not require an emulator, but still requires a supported Node runtime and REA CLI. No APK facts, class/method inspection or competitor-app behavior were extracted by REA.
+- The setup change at `4dafa3a` does not relax the package Node engine requirement. Safe next step is to provide Node >=22.23.4 in a network-enabled isolated environment, then run the documented Flutter identification and AOT inspection on this APK. Dynamic app workflows still require an authorized demo/device session.
+
+### Replica-skill methodology applied
+
+- Repository [Jakeschincariol/replica-skill](https://github.com/Jakeschincariol/replica-skill) remains at main commit [`77c9436`](https://github.com/Jakeschincariol/replica-skill/commit/77c9436fb3d18c3d58169efb8caf4fe906b0dc51); no newer commit was returned.
+- Read `replica-test/SKILL.md` and `replica-architect/SKILL.md`. Applied the test-first method by committing the policy regression tests before the implementation; used the testing edge-case guidance for offline/slow connection versus permission/backend rejection. Applied the architecture guidance to keep a distinct offline transport policy and not confuse authorization/server errors with connectivity failure. The tests were written but could not be executed locally because Flutter/Dart are missing.
+
+### India POS public-source benchmark — 2026-11-29
+
+Public official pages were inspected without signing in or opening a customer account. These are vendor documentation/marketing claims, not live app observations:
+
+| Target | Source URL and access method | Publicly described workflow | Evidence strength and AALA use |
+|---|---|---|---|
+| Restroworks | [Restaurant POS system](https://www.restroworks.com/restaurant-pos-system/); official public webpage, 2026-11-29 | Table status and reservations; ingredient-level stock auto-deduction on bills; recipe yield/portion costing; base-kitchen transfers; KDS station routing with modifiers, prep timers and order-age alerts | Vendor claim only. AALA use: prioritize recipe/BOM correctness, table-state visibility and station-aware KOT routing; claims need a vendor demo or authorized test account before treating as observed. |
+| Rista / DotPe | [DotPe restaurant platform](https://www.dotpe.in/); official public webpage, 2026-11-29 | Counter/table billing, KOT-to-KDS, QR/kiosk ordering, reservations/waitlist, inventory/purchases, delivery-channel order handling, CRM/loyalty and analytics | Vendor claim only. AALA use: compare one order lifecycle across counter, floor, QR and kitchen; no UI, API or runtime behavior was independently inspected. |
+| Petpooja POS Local | [Offline POS](https://www.petpooja.com/offline-pos) and [POS Local explainer](https://blog.petpooja.com/industry-business-guides/petpooja-pos-local-that-keeps-data-in-house/); official public pages, 2026-11-29 | Vendor describes on-premise Bridge Server storage for bills/KOT/reports, LAN-connected terminals, cloud-to-local sync for menu/settings/online orders and scheduled backups; page claims offline billing continuity | Vendor claim only. AALA use: a local master/terminal architecture is a future design benchmark, not a feature to copy. AALA's current client cache is not equivalent to a durable local server or multi-terminal sync. |
+| TMBill | [2026 products](https://www.tmbill.com/products/) and [platform catalogue](https://www.tmbill.com/); official public pages, 2026-11-29 | Product pages describe Windows desktop POS, Android waiter/KDS/OrderFlow, table management, stock/purchase, QR, CRM, loyalty, reports and accounting; the current catalogue advertises offline billing | Vendor claim only. AALA use: acceptance tests should cover the full floor-to-KOT-to-settlement sequence and identify exactly which offline state is locally durable. |
+
+**Coverage accounting:** the working shortlist remains 15 products (Section 2). Public documentation was researched today for the four targets above, but no public demo was driven and no app was inspected with REA. Counts therefore remain **0/15 public demos observed, 0/15 REA app inspections, 0 independently verified competitor feature claims**. Do not convert vendor statements into verified parity.
+
+### Open risks and next priority
+
+1. P1 data-integrity risk remains: concurrent counter sales still perform client-side absolute stock writes; an atomic server transaction/RPC and concurrency test need the exact schema contract.
+2. P1 billing reliability remains: retry/idempotency for bill creation/payment settlement still needs a durable operation ID and server-side uniqueness contract.
+3. Offline final invoice/payment settlement replay is still not confirmed.
+4. Conditional RLS risk from the permissive custom-menu migration remains unverified against deployed production policies; no production inspection/write was performed.
+5. Next application task: inspect the full counter sale settlement and offline queue contracts to design durable operation-ID/idempotency tests; do not draft a production migration until the table/constraint contract is confirmed.
