@@ -2211,6 +2211,9 @@ class _FullCounterAppState extends State<FullCounterApp> {
             final billFingerprint = jsonEncode({
               'store_code': widget.storeCode,
               'table_no': tbl,
+              'waiter_id': isParcel ? 'PARCEL' : currentWaiterId,
+              'cashier_partner_id': _currentPartnerId,
+              'cashier_partner_name': _currentPartnerName,
               'payment_mode': mode,
               'discount_pct': enteredPct,
               'discount_amt': discountAmt,
