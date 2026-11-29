@@ -241,6 +241,10 @@
     }
 
     async function submitTableOrder() {
+      if (!validQrTarget) {
+        alert('अमान्य QR लिंक। कृपया होटल से सही टेबल QR लें।');
+        return;
+      }
       const itemsList = Object.values(cart);
       if (itemsList.length === 0) return;
 
