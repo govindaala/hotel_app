@@ -79,7 +79,7 @@
     const rawStoreCode = (urlParams.get('store') || '').trim();
     const rawTableNo = (urlParams.get('table') || '').trim();
     const storeCode = rawStoreCode.toUpperCase();
-    const parsedTableNo = /^\\d+$/.test(rawTableNo) ? Number(rawTableNo) : NaN;
+    const parsedTableNo = /^\d+$/.test(rawTableNo) ? Number(rawTableNo) : NaN;
     const tableNo = Number.isSafeInteger(parsedTableNo) && parsedTableNo > 0 && parsedTableNo <= 999
       ? parsedTableNo
       : NaN;
