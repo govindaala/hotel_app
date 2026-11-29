@@ -1423,7 +1423,7 @@ class _FullCounterAppState extends State<FullCounterApp> {
                                 child: ListTile(
                                   leading: const CircleAvatar(backgroundColor: Colors.orange, child: Icon(Icons.person, color: Colors.white, size: 18)),
                                   title: Text('${w['name']} (${w['staff_id']})', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  subtitle: Text('लॉगिन पिन: ${w['pin']}'),
+                                  subtitle: const Text('लॉगिन पिन: •••• (सुरक्षा हेतु छिपाया गया)'),
                                   trailing: IconButton(
                                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                                     onPressed: () async {
@@ -1458,7 +1458,7 @@ class _FullCounterAppState extends State<FullCounterApp> {
                                 child: ListTile(
                                   leading: const CircleAvatar(backgroundColor: Colors.teal, child: Icon(Icons.restaurant, color: Colors.white, size: 18)),
                                   title: Text('${c['name']} (${c['staff_id']})', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                  subtitle: Text('लॉगिन पिन: ${c['pin']}'),
+                                  subtitle: const Text('लॉगिन पिन: •••• (सुरक्षा हेतु छिपाया गया)'),
                                   trailing: IconButton(
                                     icon: const Icon(Icons.delete_outline, color: Colors.red),
                                     onPressed: () async {
