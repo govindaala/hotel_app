@@ -2159,6 +2159,9 @@ class _FullCounterAppState extends State<FullCounterApp> {
     final customerNameCtrl = TextEditingController();
     final customerPhoneCtrl = TextEditingController();
     bool isSubmitting = false;
+    // Keep the same idempotency key while this settlement dialog is open,
+    // including a retry after an ambiguous network timeout.
+    final String generatedBillNo = 'BILL-${DateTime.now().microsecondsSinceEpoch}';
 
     showDialog(
       context: context,
@@ -2182,7 +2185,7 @@ class _FullCounterAppState extends State<FullCounterApp> {
             setDState(() => isSubmitting = true);
 
             final String currentWaiterId = tableWaiterMap[tbl] ?? 'SELF_COUNTER';
-            final String generatedBillNo = 'BILL-${DateTime.now().millisecondsSinceEpoch}';
+
             final String source = isParcel ? 'PARCEL P-${tbl - 900}' : 'Table T-$tbl';
             final String customerName = customerNameCtrl.text.trim();
             final String customerPhone = customerPhoneCtrl.text.trim();
