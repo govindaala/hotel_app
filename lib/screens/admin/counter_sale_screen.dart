@@ -514,7 +514,7 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
           }
         }
       } catch (error) {
-        if (!isOfflineInventoryRefreshTransportFailure(error)) {
+        if (!isOfflineTransportFailure(error)) {
           // Authorization, server and malformed-response errors are not offline.
           // Selling against cached stock after one of these errors can oversell.
           debugPrint('Inventory refresh failed; blocking checkout: $error');
@@ -593,6 +593,12 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
           }).select('id, created_at').single();
           createdKot = Map<String, dynamic>.from(cloudKot);
         } catch (cloudError) {
+          if (!isOfflineTransportFailure(cloudError)) {
+            debugPrint('Counter KOT submission rejected; offline queue was not used: $cloudError');
+            throw StateError(
+              'सर्वर ने KOT स्वीकार नहीं किया; ऑर्डर सुरक्षित नहीं माना गया। कारण ठीक करके दोबारा प्रयास करें।',
+            );
+          }
           final localId = OfflineDatabase.instance.createId();
           final localCreatedAt = DateTime.now().toIso8601String();
           await OfflineDatabase.instance.enqueue(
