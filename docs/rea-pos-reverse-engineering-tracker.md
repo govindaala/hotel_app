@@ -1,6 +1,6 @@
 # REA-driven restaurant POS reverse-engineering tracker
 
-**Last updated:** 2026-11-30 15:58 IST  
+**Last updated:** 2026-11-30 16:08 IST  
 **AALA repository baseline:** `main` at `96cd07a49688a8fe8623340d603495714d1197d0`  
 **Purpose:** Maintain an evidence-led, lawful comparison of restaurant POS workflows and turn verified findings into small, independently implemented AALA improvements. This is a research tracker, not a feature-parity claim or market-share ranking.
 
