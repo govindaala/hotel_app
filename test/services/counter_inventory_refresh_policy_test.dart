@@ -55,4 +55,19 @@ void main() {
       );
     });
   });
+
+  group('hasCounterInventoryUpdateConfirmation', () {
+    test('requires a returned row with an id', () {
+      expect(hasCounterInventoryUpdateConfirmation([]), isFalse);
+      expect(hasCounterInventoryUpdateConfirmation(null), isFalse);
+      expect(
+        hasCounterInventoryUpdateConfirmation([{'name': 'Tea'}]),
+        isFalse,
+      );
+      expect(
+        hasCounterInventoryUpdateConfirmation([{'id': 42}]),
+        isTrue,
+      );
+    });
+  });
 }
