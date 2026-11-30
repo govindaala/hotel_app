@@ -518,3 +518,26 @@ Petpooja was the focused target today. Only official public webpages were opened
 3. P1 ambiguous KOT/invoice retry identity remains: client memory fingerprints do not survive app restart; timeout-after-commit recovery needs a durable operation ID and server-side uniqueness.
 4. Offline final invoice/payment settlement replay remains unconfirmed; the inspected queue dispatcher covers KOT create/update and counter inventory, not final settlement.
 5. Next: obtain Node >=22.23.4 and run REA Flutter build identification/AOT inspection on the downloaded APK; separately confirm `hotel_kots` ID/unique constraints and replay behavior before designing durable KOT idempotency.
+
+## Daily delta — 2026-11-30 (16:08 IST)
+
+### Additional counter inventory audit and fix
+
+- Re-read PR #39's current counter checkout path. The post-sale counter_inventory.update(...).eq('id', ...) did not request returned rows. PostgREST can return an empty result when RLS or a stale identifier filters the update to zero rows without raising a transport exception; the client could therefore show success and persist a reduced local cache without proof that the server stock row changed.
+- Added hasCounterInventoryUpdateConfirmation(Object? response) to lib/services/counter_inventory_refresh_policy.dart. The counter checkout now requests .select('id') after the update and raises the existing stock-reconciliation warning unless at least one row with an ID is returned.
+- Added regression cases for empty/null responses, a row without an ID, and a confirmed row in test/services/counter_inventory_refresh_policy_test.dart. Test-first commit: c5e4bfc5204595e895f9a8b545f273a0ad36875d; helper commit: eee8aa3ec21b0cc2d05696f22cf3c94627a60eab; screen integration: 5109257ad2b2be6a0b587d97609ff7adba97fd80.
+- Local Flutter/Dart remain unavailable, so the unit tests and flutter analyze were not executed. The GitHub APK workflow compiles the application but does not execute Flutter unit tests.
+
+### Current REA state and readiness
+
+- Canonical repository remains https://github.com/morluto/rea; current main HEAD is 4ca43e2cb20f0edd86cdbf315a9c99c7b9b87468 (2026-11-30 10:22:12 UTC). Latest published release remains rea-agents 7.0.0, published 2026-11-30 04:45:17 UTC. Package metadata confirms MIT and Node ^22.23.4 || ^24.22.1 || >=26.12.1.
+- Read current README, package metadata, supported-target matrix, installation and Flutter APK guides, src/flutter/FlutterBuildProvider.ts, src/cli/flutterCommands.ts, LICENSE, SECURITY and DISCLAIMER. Flutter analysis is local pure APK parsing: it can identify snapshot hashes, per-ABI library digests, GNU build IDs and bounded string-pool projections; it does not execute the APK or recover complete typed Dart source.
+- Runtime check in this container: Node v22.16.0, npm 10.9.2, Java 21.0.12; rea, ADB, emulator, Flutter, Dart, JADX and Apktool are absent. No APK is mounted locally. The PR APK artifact is available from workflow run #322, but REA execution remains blocked by the unsupported Node runtime and absent CLI. No target app was reverse-engineered in this run.
+- Latest REA commit is a Windows console-path validation fix; open issues/PRs were checked. No REA source or tool was modified.
+
+### Petpooja public evidence — 2026-11-30
+
+- POS Local Bridge Server explainer (https://blog.petpooja.com/industry-business-guides/bridge-server-works-inside-pos-local/) and Offline POS product page (https://www.petpooja.com/offline-pos), accessed as public official webpages. Vendor claims: local Bridge Server stores bills/KOT/reports; terminals, KDS and captain devices connect over LAN; menu/settings/online orders sync from cloud; same-machine installation can bill fully offline and a separate server setup is claimed to continue up to five days; scheduled local backups are described. Evidence strength: vendor claim, not independently verified.
+- Petpooja POS Local overview (https://blog.petpooja.com/industry-business-guides/petpooja-pos-local-that-keeps-data-in-house/) explicitly states that offline inventory tracking is available but automatic ingredient consumption/stock deduction on sale is not currently part of POS Local. Evidence strength: vendor claim. AALA implication: reliable recipe/BOM deduction and reconciliation may be a differentiator, but must be proven end-to-end in AALA before claiming parity.
+- Scan & Order (https://www.petpooja.com/poss/scan-and-order) publishes a table QR → menu/cart → OTP validation → KOT flow and an interactive demo; the same page says Scan & Order requires internet on both customer phone and POS. The demo was not clicked through, so evidence remains vendor-published description, not public-demo observed. AALA implication: make QR network requirements and pending order state explicit; never imply customer QR ordering is offline.
+- Coverage remains 15/15 targets in the shortlist; public vendor documentation reviewed, but actual REA app inspections 0/15, public demo workflows independently observed 0/15, independently verified competitor claims 0.
