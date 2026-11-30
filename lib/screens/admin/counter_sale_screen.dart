@@ -699,9 +699,18 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
           }
         }
         try {
-          await supabase.from('counter_inventory').update({
-            'stock_qty': remaining,
-          }).eq('id', item['id']);
+          final updatedRows = await supabase
+              .from('counter_inventory')
+              .update({'stock_qty': remaining})
+              .eq('id', item['id'])
+              .select('id');
+          if (!hasCounterInventoryUpdateConfirmation(updatedRows)) {
+            stockSyncRejected = true;
+            debugPrint(
+              'Inventory update returned no confirmed row; manual stock reconciliation required for ${item['id']}.',
+            );
+            continue;
+          }
         } catch (error) {
           if (!isOfflineTransportFailure(error)) {
             stockSyncRejected = true;
