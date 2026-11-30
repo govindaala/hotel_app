@@ -684,6 +684,8 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
       }
 
       // बिक्री/KOT के बाद स्टॉक लोकल में तुरंत घटाएँ और इंटरनेट आने पर क्लाउड Sync करें।
+      bool stockSyncPending = false;
+      bool stockSyncRejected = false;
       for (final item in cart.values) {
         if (item['id'] == null) continue;
         final int currentStock = (item['stock'] as num?)?.toInt() ?? 0;
@@ -701,12 +703,20 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
             'stock_qty': remaining,
           }).eq('id', item['id']);
         } catch (error) {
+          if (!isOfflineTransportFailure(error)) {
+            stockSyncRejected = true;
+            debugPrint(
+              'Inventory update rejected after order save; manual stock reconciliation required: $error',
+            );
+            continue;
+          }
           await OfflineDatabase.instance.enqueue(
             id: inventoryUpdateQueueId(widget.storeCode, item['id']),
             storeCode: widget.storeCode,
             entity: 'counter_inventory_update',
             payload: {'id': item['id'], 'stock_qty': remaining},
           );
+          stockSyncPending = true;
           debugPrint('Inventory update queued for offline sync: $error');
         }
       }
@@ -734,16 +744,23 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
       }
 
       if (mounted) {
+        final successMessage = selectedTable != 'काउंटर सेल (डायरेक्ट)'
+            ? '$selectedTable में सामान जोड़ दिया गया!'
+            : 'बिक्री दर्ज हुई: ₹$total ($mode)';
+        final syncWarnings = <String>[
+          if (stockSyncPending) 'कुछ स्टॉक अपडेट नेटवर्क लौटने पर Sync होंगे।',
+          if (stockSyncRejected) 'कुछ स्टॉक अपडेट सर्वर ने अस्वीकार किए; स्टॉक जाँचें/समायोजित करें।',
+        ];
+        final statusMessage = syncWarnings.isEmpty
+            ? successMessage
+            : '$successMessage\n${syncWarnings.join('\n')}';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(selectedTable != 'काउंटर सेल (डायरेक्ट)'
-                ? '$selectedTable में सामान जोड़ दिया गया!'
-                : 'बिक्री दर्ज हुई: ₹$total ($mode)'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 2),
+            content: Text(statusMessage),
+            backgroundColor: syncWarnings.isEmpty ? Colors.green : Colors.orange,
+            duration: Duration(seconds: syncWarnings.isEmpty ? 2 : 5),
           ),
         );
-
       }
 
       if (mounted) {
