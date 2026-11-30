@@ -6,10 +6,10 @@ import 'package:http/http.dart' as http;
 import 'package:hotel_pos/services/counter_inventory_refresh_policy.dart';
 
 void main() {
-  group('isOfflineInventoryRefreshTransportFailure', () {
+  group('isOfflineTransportFailure', () {
     test('allows cached-stock fallback for socket failures', () {
       expect(
-        isOfflineInventoryRefreshTransportFailure(
+        isOfflineTransportFailure(
           SocketException('connection refused'),
         ),
         isTrue,
@@ -18,7 +18,7 @@ void main() {
 
     test('allows cached-stock fallback for timed-out requests', () {
       expect(
-        isOfflineInventoryRefreshTransportFailure(
+        isOfflineTransportFailure(
           TimeoutException('request timed out'),
         ),
         isTrue,
@@ -27,7 +27,7 @@ void main() {
 
     test('allows cached-stock fallback for HTTP client transport failures', () {
       expect(
-        isOfflineInventoryRefreshTransportFailure(
+        isOfflineTransportFailure(
           http.ClientException('connection closed'),
         ),
         isTrue,
@@ -36,19 +36,19 @@ void main() {
 
     test('fails closed for backend, parsing and unexpected errors', () {
       expect(
-        isOfflineInventoryRefreshTransportFailure(
+        isOfflineTransportFailure(
           Exception('backend returned 403 Forbidden'),
         ),
         isFalse,
       );
       expect(
-        isOfflineInventoryRefreshTransportFailure(
+        isOfflineTransportFailure(
           FormatException('invalid stock response'),
         ),
         isFalse,
       );
       expect(
-        isOfflineInventoryRefreshTransportFailure(
+        isOfflineTransportFailure(
           StateError('unexpected stock state'),
         ),
         isFalse,
