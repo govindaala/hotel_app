@@ -541,3 +541,55 @@ Petpooja was the focused target today. Only official public webpages were opened
 - Petpooja POS Local overview (https://blog.petpooja.com/industry-business-guides/petpooja-pos-local-that-keeps-data-in-house/) explicitly states that offline inventory tracking is available but automatic ingredient consumption/stock deduction on sale is not currently part of POS Local. Evidence strength: vendor claim. AALA implication: reliable recipe/BOM deduction and reconciliation may be a differentiator, but must be proven end-to-end in AALA before claiming parity.
 - Scan & Order (https://www.petpooja.com/poss/scan-and-order) publishes a table QR → menu/cart → OTP validation → KOT flow and an interactive demo; the same page says Scan & Order requires internet on both customer phone and POS. The demo was not clicked through, so evidence remains vendor-published description, not public-demo observed. AALA implication: make QR network requirements and pending order state explicit; never imply customer QR ordering is offline.
 - Coverage remains 15/15 targets in the shortlist; public vendor documentation reviewed, but actual REA app inspections 0/15, public demo workflows independently observed 0/15, independently verified competitor claims 0.
+
+
+## Daily delta — 2026-12-01 (15:10 IST)
+
+### AALA branch and application-code improvement
+
+- Default branch remains `main` at `96cd07a49688a8fe8623340d603495714d1197d0`. PR #39 remains open against that base. The previous PR head was `2a5f5bfee4e3f59bd0b1bb52fc46cb02abf91aa3`; today's application-code commit is `8f64fd0528093e646a89a574c1cf32302a51bf87` on `fix/fail-closed-counter-kot-queue-2026-11-30`.
+- Confirmed ambiguous-commit failure in the counter table KOT path: a network timeout after a successful server insert could cause the client to create a different local UUID for the queued retry. The same logical order could then appear twice in the kitchen.
+- `lib/screens/admin/counter_sale_screen.dart` now creates a UUID and timestamp before the online insert, builds the payload once, and reuses the exact primary key/timestamp/items when a recognized transport failure queues that KOT locally.
+- `lib/main.dart` replays `hotel_kots` using `upsert(..., onConflict: 'id', ignoreDuplicates: true)`. When the timed-out insert already exists, replay does not update its row, so it cannot overwrite a live `preparing`/ `ready` status with the queued `pending` status. The official Supabase Dart upsert reference documents that `ignoreDuplicates: true` ignores conflicts rather than merging existing rows: https://supabase.com/docs/reference/dart/upsert.
+- Added `lib/services/counter_kot_payload.dart` and `test/services/counter_kot_payload_test.dart`. The regression test verifies that online/offline payload variants retain the same ID, creation time, store and items while the source marker differs. This is a payload unit test, not a live PostgREST retry integration test.
+- Application files changed today: `lib/screens/admin/counter_sale_screen.dart`, `lib/main.dart`, new `lib/services/counter_kot_payload.dart`, new `test/services/counter_kot_payload_test.dart`. Commit: `8f64fd0528093e646a89a574c1cf32302a51bf87`.
+- Local `flutter test test/services/counter_kot_payload_test.dart`, `flutter test test/services/counter_inventory_refresh_policy_test.dart`, `flutter analyze` and `dart format --output=none --set-exit-if-changed ...` were attempted; all exited 127 because Flutter/Dart are not installed. The PR APK workflow compiles the app but does not run these unit tests.
+
+### APK workflow delta
+
+- Workflow file remains `.github/workflows/build_akp.yml`; no workflow configuration changed.
+- Latest main Push run is #319, SHA `96cd07a49688a8fe8623340d603495714d1197d0`, success; Build APK, artifact upload and direct main release all succeeded.
+- Before today's code push, PR run #326 for SHA `2a5f5bfee4e3f59bd0b1bb52fc46cb02abf91aa3` completed successfully, with Build APK and artifact upload successful; release was skipped for the PR event.
+- The new code SHA triggered PR run #327 (`8f64fd0528093e646a89a574c1cf32302a51bf87`). At the 15:10 IST check, setup, Android project generation, FileProvider configuration, dependency install and icon generation had succeeded; `Build APK` was in progress and artifact upload/release were pending. No failed step had been reported; the run was not yet complete at that check.
+- Recent #323–#325 cancellations were caused by subsequent commits/concurrency, not build-step failures. Do not manually rerun or dispatch.
+
+### REA repository, current state and execution
+
+- Canonical REA remains https://github.com/morluto/rea; GitHub owner and repository metadata confirm public repo `morluto/rea`, default branch `main`. README title/purpose, package repository URL, docs and MIT license agree.
+- Current REA main tree HEAD: `6d2404983fbc2d5d9778510cecb49e20bc08d948`; latest source commit checked was the 2026-12-01 `.nvmrc`/Husky documentation change. Latest published release: `rea-agents-7.0.0`, 2026-11-30; package version `7.0.0`, MIT. Package metadata requires Node `^22.23.4 || ^24.22.1 || >=26.12.1`.
+- Read today's README, package metadata, LICENSE, installation and CLI docs, Android Flutter analysis guide, `src/flutter/FlutterBuildProvider.ts`, and the current Android/Flutter source/test path inventory. Flutter analysis is pure local APK parsing: snapshot hashes, per-ABI library digests, GNU build IDs and bounded string-pool observations. It does not run the APK or reconstruct complete typed Dart source.
+- Runtime check: Node `v22.16.0`, npm `10.9.2`, Python `3.13.5`; REA CLI, ADB, emulator, Flutter, Dart and JADX are absent. The installed Node is below REA's current engine requirement. No AALA APK was present in the local container, and no authorized competitor app/device session was available. REA CLI execution and all REA app inspections remain blocked; this was repository/source study, not reverse engineering of an app.
+- Current inspection counts remain: shortlist 15/15; public vendor-page research 15/15 (cumulative); public-demo pages 1/15 (TMBill's simplified page, no interactive flow completed); REA app inspection 0/15; independently verified competitor claims 0.
+
+### Replica-skill methodology applied
+
+- Rechecked public repository https://github.com/Jakeschincariol/replica-skill; current main commit remains `77c9436fb3d18c3d58169efb8caf4fe906b0dc51`.
+- Read `replica-test/SKILL.md` and `replica-architect/SKILL.md`. Applied test-first payload cases to the stable KOT identity helper and the architect's idempotency/race principle to reuse the server row's primary key rather than create a new retry identity. No proprietary code/UI was copied.
+
+### India POS public-source benchmark — 2026-12-01
+
+| Target | Source URL and access method | Publicly described behavior | Evidence strength and AALA use |
+|---|---|---|---|
+| NamastePOS | https://namastepos.in/; official public webpage read 2026-12-01 | Vendor says billing and Bluetooth KOT printing work without signal; orders replay on reconnect; “same key on every retry” is claimed to prevent duplicate charges/KOTs; also advertises split payments and inventory/recipe features | Vendor claim only; no demo or app was exercised. Relevant acceptance case: ambiguous commit, stable retry key and exactly-once visible KOT behavior. |
+| RestroPod | https://restropod.com/ and https://restropod.com/restaurant; official public pages read 2026-12-01 | Vendor describes offline billing, local encrypted data, tables/KOT/kitchen screen, recipes/stock, Windows/Android support and a periodic online license check | Vendor claim only; no interactive demo observed. AALA use: compare local-first data ownership and disclose any licensing/network dependency; do not infer sync correctness from offline billing wording. |
+
+- The two rows above add public vendor documentation only. Neither target was inspected with REA. No source, brand, UI, wording or proprietary workflow implementation was copied.
+
+### Current remaining risks and next priorities
+
+1. Concurrent counter stock updates still write an absolute `remaining` value calculated from a client snapshot; two terminals can overwrite each other's deductions. A server-side atomic decrement and concurrency test require schema/constraint review.
+2. Final invoice/payment settlement is still not a durable offline queue operation; the current replay dispatcher covers KOT create/update and counter inventory only. Do not advertise fully offline final billing.
+3. Tenant isolation remains a conditional P1: main migration `20261105100000_custom_menu_and_kot_ready_metrics.sql` defines `anon` and `authenticated` ALL policies with `USING (true)` and `WITH CHECK (true)` on `store_custom_menu_items`. Production application status is unverified; no production policy was inspected or changed.
+4. The new KOT retry change assumes the existing `hotel_kots.id` conflict target used by the current sync path. It does not add a server migration and does not make table/counter invoice settlement idempotent.
+5. Next: confirm PR #327's final APK/artifact status; when a supported Node runtime and local APK are available, execute REA against AALA; then design atomic stock decrement and server-verifiable tenant access with tests before any production migration.
+
