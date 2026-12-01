@@ -930,11 +930,12 @@ class _FullCounterAppState extends State<FullCounterApp> {
             jsonDecode(operation['payload'].toString()) as Map,
           );
           if (entity == 'hotel_kots') {
+            // A timed-out online insert may already exist. Ignore a duplicate
+            // primary key so replay is idempotent and cannot reset a kitchen
+            // ticket from preparing/ready back to pending.
             await Supabase.instance.client
                 .from('hotel_kots')
-                .upsert(payload, onConflict: 'id')
-                .select('id')
-                .single();
+                .upsert(payload, onConflict: 'id', ignoreDuplicates: true);
             await OfflineDatabase.instance.markSynced(operation['id'].toString());
           } else if (entity == 'hotel_kots_update') {
             final updatedRows = await Supabase.instance.client

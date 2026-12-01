@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../receipt_generator.dart';
 import '../../services/usb_printer_service.dart';
 import '../../services/offline_database.dart';
+import '../../services/counter_kot_payload.dart';
 import '../../services/counter_inventory_validation.dart';
 import '../../services/counter_inventory_refresh_policy.dart';
 
@@ -568,7 +569,7 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
 
       if (selectedTable != 'काउंटर सेल (डायरेक्ट)') {
         final int tblNum = int.tryParse(selectedTable.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-        final formattedItems = cart.values.map((v) => {
+        final List<Map<String, dynamic>> formattedItems = cart.values.map((v) => {
           'name': '${v['name']} (${v['variant']})',
           'item_name': '${v['name']} (${v['variant']})',
           'qty': v['qty'],
@@ -577,20 +578,28 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
         }).toList();
 
         Map<String, dynamic> createdKot;
+        // Generate the KOT identity before the network call. If the server
+        // commits but the response is lost, the offline retry must reuse this
+        // exact primary key rather than creating a second kitchen ticket.
+        final kotId = OfflineDatabase.instance.createId();
+        final kotCreatedAt = DateTime.now().toIso8601String();
+        final kotPayload = buildCounterKotPayload(
+          id: kotId,
+          storeCode: widget.storeCode,
+          tableNo: tblNum,
+          tableName: selectedTable,
+          items: formattedItems,
+          customerName: _customerNameController.text.trim(),
+          customerPhone: _customerPhoneController.text.trim(),
+          createdAt: kotCreatedAt,
+          source: 'COUNTER_POS',
+        );
         try {
-          final cloudKot = await supabase.from('hotel_kots').insert({
-            'store_code': widget.storeCode,
-            'restaurant_id': widget.storeCode,
-            'table_no': tblNum,
-            'table_name': selectedTable,
-            'items': jsonEncode(formattedItems),
-            'status': 'pending',
-            'source': 'COUNTER_POS',
-            'waiter_id': 'COUNTER',
-            'customer_name': _customerNameController.text.trim(),
-            'customer_phone': _customerPhoneController.text.trim(),
-            'created_at': DateTime.now().toIso8601String(),
-          }).select('id, created_at').single();
+          final cloudKot = await supabase
+              .from('hotel_kots')
+              .insert(kotPayload)
+              .select('id, created_at')
+              .single();
           createdKot = Map<String, dynamic>.from(cloudKot);
         } catch (cloudError) {
           if (!isOfflineTransportFailure(cloudError)) {
@@ -599,28 +608,16 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
               'सर्वर ने KOT स्वीकार नहीं किया; ऑर्डर सुरक्षित नहीं माना गया। कारण ठीक करके दोबारा प्रयास करें।',
             );
           }
-          final localId = OfflineDatabase.instance.createId();
-          final localCreatedAt = DateTime.now().toIso8601String();
           await OfflineDatabase.instance.enqueue(
-            id: localId,
+            id: kotId,
             storeCode: widget.storeCode,
             entity: 'hotel_kots',
             payload: {
-              'id': localId,
-              'store_code': widget.storeCode,
-              'restaurant_id': widget.storeCode,
-              'table_no': tblNum,
-              'table_name': selectedTable,
-              'items': jsonEncode(formattedItems),
-              'status': 'pending',
+              ...kotPayload,
               'source': 'COUNTER_POS_OFFLINE',
-              'waiter_id': 'COUNTER',
-              'customer_name': _customerNameController.text.trim(),
-              'customer_phone': _customerPhoneController.text.trim(),
-              'created_at': localCreatedAt,
             },
           );
-          createdKot = {'id': localId, 'created_at': localCreatedAt};
+          createdKot = {'id': kotId, 'created_at': kotCreatedAt};
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
