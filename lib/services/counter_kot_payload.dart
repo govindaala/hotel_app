@@ -15,6 +15,17 @@ Map<String, dynamic> buildCounterKotPayload({
   required String createdAt,
   required String source,
 }) {
+  if (id.trim().isEmpty) {
+    throw ArgumentError.value(id, 'id', 'KOT identity must not be empty');
+  }
+  if (storeCode.trim().isEmpty) {
+    throw ArgumentError.value(
+      storeCode,
+      'storeCode',
+      'Store identity must not be empty',
+    );
+  }
+
   return {
     'id': id,
     'store_code': storeCode,
