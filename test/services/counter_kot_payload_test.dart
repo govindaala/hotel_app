@@ -50,5 +50,39 @@ void main() {
       expect(online['source'], 'COUNTER_POS');
       expect(offline['source'], 'COUNTER_POS_OFFLINE');
     });
+
+    test('rejects an empty KOT identity before creating a queue payload', () {
+      expect(
+        () => buildCounterKotPayload(
+          id: '  ',
+          storeCode: 'STORE-1',
+          tableNo: 4,
+          tableName: 'Table 4',
+          items: items,
+          customerName: 'Guest',
+          customerPhone: '',
+          createdAt: createdAt,
+          source: 'COUNTER_POS_OFFLINE',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects an empty store identity before creating a queue payload', () {
+      expect(
+        () => buildCounterKotPayload(
+          id: kotId,
+          storeCode: '  ',
+          tableNo: 4,
+          tableName: 'Table 4',
+          items: items,
+          customerName: 'Guest',
+          customerPhone: '',
+          createdAt: createdAt,
+          source: 'COUNTER_POS_OFFLINE',
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }
