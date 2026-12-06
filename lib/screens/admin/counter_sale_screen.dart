@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../receipt_generator.dart';
 import '../../services/usb_printer_service.dart';
 import '../../services/offline_database.dart';
+import '../../services/counter_kot_payload.dart';
 import '../../services/counter_inventory_validation.dart';
 import '../../services/counter_inventory_refresh_policy.dart';
 
@@ -514,7 +515,7 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
           }
         }
       } catch (error) {
-        if (!isOfflineInventoryRefreshTransportFailure(error)) {
+        if (!isOfflineTransportFailure(error)) {
           // Authorization, server and malformed-response errors are not offline.
           // Selling against cached stock after one of these errors can oversell.
           debugPrint('Inventory refresh failed; blocking checkout: $error');
@@ -568,7 +569,7 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
 
       if (selectedTable != 'काउंटर सेल (डायरेक्ट)') {
         final int tblNum = int.tryParse(selectedTable.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-        final formattedItems = cart.values.map((v) => {
+        final List<Map<String, dynamic>> formattedItems = cart.values.map((v) => {
           'name': '${v['name']} (${v['variant']})',
           'item_name': '${v['name']} (${v['variant']})',
           'qty': v['qty'],
@@ -577,44 +578,46 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
         }).toList();
 
         Map<String, dynamic> createdKot;
+        // Generate the KOT identity before the network call. If the server
+        // commits but the response is lost, the offline retry must reuse this
+        // exact primary key rather than creating a second kitchen ticket.
+        final kotId = OfflineDatabase.instance.createId();
+        final kotCreatedAt = DateTime.now().toIso8601String();
+        final kotPayload = buildCounterKotPayload(
+          id: kotId,
+          storeCode: widget.storeCode,
+          tableNo: tblNum,
+          tableName: selectedTable,
+          items: formattedItems,
+          customerName: _customerNameController.text.trim(),
+          customerPhone: _customerPhoneController.text.trim(),
+          createdAt: kotCreatedAt,
+          source: 'COUNTER_POS',
+        );
         try {
-          final cloudKot = await supabase.from('hotel_kots').insert({
-            'store_code': widget.storeCode,
-            'restaurant_id': widget.storeCode,
-            'table_no': tblNum,
-            'table_name': selectedTable,
-            'items': jsonEncode(formattedItems),
-            'status': 'pending',
-            'source': 'COUNTER_POS',
-            'waiter_id': 'COUNTER',
-            'customer_name': _customerNameController.text.trim(),
-            'customer_phone': _customerPhoneController.text.trim(),
-            'created_at': DateTime.now().toIso8601String(),
-          }).select('id, created_at').single();
+          final cloudKot = await supabase
+              .from('hotel_kots')
+              .insert(kotPayload)
+              .select('id, created_at')
+              .single();
           createdKot = Map<String, dynamic>.from(cloudKot);
         } catch (cloudError) {
-          final localId = OfflineDatabase.instance.createId();
-          final localCreatedAt = DateTime.now().toIso8601String();
+          if (!isOfflineTransportFailure(cloudError)) {
+            debugPrint('Counter KOT submission rejected; offline queue was not used: $cloudError');
+            throw StateError(
+              'सर्वर ने KOT स्वीकार नहीं किया; ऑर्डर सुरक्षित नहीं माना गया। कारण ठीक करके दोबारा प्रयास करें।',
+            );
+          }
           await OfflineDatabase.instance.enqueue(
-            id: localId,
+            id: kotId,
             storeCode: widget.storeCode,
             entity: 'hotel_kots',
             payload: {
-              'id': localId,
-              'store_code': widget.storeCode,
-              'restaurant_id': widget.storeCode,
-              'table_no': tblNum,
-              'table_name': selectedTable,
-              'items': jsonEncode(formattedItems),
-              'status': 'pending',
+              ...kotPayload,
               'source': 'COUNTER_POS_OFFLINE',
-              'waiter_id': 'COUNTER',
-              'customer_name': _customerNameController.text.trim(),
-              'customer_phone': _customerPhoneController.text.trim(),
-              'created_at': localCreatedAt,
             },
           );
-          createdKot = {'id': localId, 'created_at': localCreatedAt};
+          createdKot = {'id': kotId, 'created_at': kotCreatedAt};
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -678,6 +681,8 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
       }
 
       // बिक्री/KOT के बाद स्टॉक लोकल में तुरंत घटाएँ और इंटरनेट आने पर क्लाउड Sync करें।
+      bool stockSyncPending = false;
+      bool stockSyncRejected = false;
       for (final item in cart.values) {
         if (item['id'] == null) continue;
         final int currentStock = (item['stock'] as num?)?.toInt() ?? 0;
@@ -691,16 +696,33 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
           }
         }
         try {
-          await supabase.from('counter_inventory').update({
-            'stock_qty': remaining,
-          }).eq('id', item['id']);
+          final updatedRows = await supabase
+              .from('counter_inventory')
+              .update({'stock_qty': remaining})
+              .eq('id', item['id'])
+              .select('id');
+          if (!hasCounterInventoryUpdateConfirmation(updatedRows)) {
+            stockSyncRejected = true;
+            debugPrint(
+              'Inventory update returned no confirmed row; manual stock reconciliation required for ${item['id']}.',
+            );
+            continue;
+          }
         } catch (error) {
+          if (!isOfflineTransportFailure(error)) {
+            stockSyncRejected = true;
+            debugPrint(
+              'Inventory update rejected after order save; manual stock reconciliation required: $error',
+            );
+            continue;
+          }
           await OfflineDatabase.instance.enqueue(
             id: inventoryUpdateQueueId(widget.storeCode, item['id']),
             storeCode: widget.storeCode,
             entity: 'counter_inventory_update',
             payload: {'id': item['id'], 'stock_qty': remaining},
           );
+          stockSyncPending = true;
           debugPrint('Inventory update queued for offline sync: $error');
         }
       }
@@ -728,16 +750,23 @@ class _CounterSaleScreenState extends State<CounterSaleScreen> {
       }
 
       if (mounted) {
+        final successMessage = selectedTable != 'काउंटर सेल (डायरेक्ट)'
+            ? '$selectedTable में सामान जोड़ दिया गया!'
+            : 'बिक्री दर्ज हुई: ₹$total ($mode)';
+        final syncWarnings = <String>[
+          if (stockSyncPending) 'कुछ स्टॉक अपडेट नेटवर्क लौटने पर Sync होंगे।',
+          if (stockSyncRejected) 'कुछ स्टॉक अपडेट सर्वर ने अस्वीकार किए; स्टॉक जाँचें/समायोजित करें।',
+        ];
+        final statusMessage = syncWarnings.isEmpty
+            ? successMessage
+            : '$successMessage\n${syncWarnings.join('\n')}';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(selectedTable != 'काउंटर सेल (डायरेक्ट)'
-                ? '$selectedTable में सामान जोड़ दिया गया!'
-                : 'बिक्री दर्ज हुई: ₹$total ($mode)'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 2),
+            content: Text(statusMessage),
+            backgroundColor: syncWarnings.isEmpty ? Colors.green : Colors.orange,
+            duration: Duration(seconds: syncWarnings.isEmpty ? 2 : 5),
           ),
         );
-
       }
 
       if (mounted) {

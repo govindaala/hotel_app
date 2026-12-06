@@ -1,7 +1,7 @@
 # REA-driven restaurant POS reverse-engineering tracker
 
-**Last updated:** 2026-11-29 15:12 IST  
-**AALA repository baseline:** `main` at `d40bb50c48f48ca27982350e743b5f5006b859bf`  
+**Last updated:** 2026-11-30 16:08 IST  
+**AALA repository baseline:** `main` at `96cd07a49688a8fe8623340d603495714d1197d0`  
 **Purpose:** Maintain an evidence-led, lawful comparison of restaurant POS workflows and turn verified findings into small, independently implemented AALA improvements. This is a research tracker, not a feature-parity claim or market-share ranking.
 
 ## 1. Canonical REA project and current capabilities
@@ -471,3 +471,125 @@ Public official pages were inspected without signing in or opening a customer ac
 3. Offline final invoice/payment settlement replay is still not confirmed.
 4. Conditional RLS risk from the permissive custom-menu migration remains unverified against deployed production policies; no production inspection/write was performed.
 5. Next application task: inspect the full counter sale settlement and offline queue contracts to design durable operation-ID/idempotency tests; do not draft a production migration until the table/constraint contract is confirmed.
+
+
+## Daily delta — 2026-11-30 (15:58 IST)
+
+### AALA remote state and application finding
+
+- Current production/default branch is `main` at `96cd07a49688a8fe8623340d603495714d1197d0`. PR #37 (stale counter inventory rejection) and PR #38 (hide staff PINs, validate QR targets, and reuse in-memory bill identity) are merged. No other open PR was present before today's work.
+- Today's source audit found two broad catches in `lib/screens/admin/counter_sale_screen.dart`: a failed `hotel_kots` insert and a failed post-checkout `counter_inventory` update both queued offline work for **any** exception, including backend authorization/validation errors. This could falsely present a rejected KOT as an offline order and silently queue a stock update the server had rejected.
+- PR [#39](https://github.com/govindaala/hotel_app/pull/39), branch `fix/fail-closed-counter-kot-queue-2026-11-30`, now generalizes the transport classifier to `isOfflineTransportFailure`. Only SocketException, TimeoutException and http.ClientException use the offline queue. A non-transport KOT rejection fails checkout and preserves the cart; a non-transport stock rejection is not queued and produces a visible orange stock-reconciliation warning. A recognized transport stock failure is queued and shown as pending.
+- PR #39 head at this update: `4f4884b94106970fba7fe569979ae3e090cf7ba0`. Run #320 passed for the preceding PR head; run #321 is the current build for this head and was still in progress at the time of this update. Dart unit tests and static analysis could not be executed locally because Flutter/Dart are absent.
+- This change does **not** solve the ambiguous-commit timeout case: the cloud KOT insert does not yet reuse a client-generated durable operation ID that the offline replay can prove is the same operation. A timeout after a server commit can still require reconciliation. The stock warning is currently a transient snackbar, not a durable audit alert.
+
+### REA repository state, source study and execution readiness
+
+- Canonical project remains [morluto/rea](https://github.com/morluto/rea), confirmed by owner, README title, package metadata, docs and project purpose. Current source HEAD observed: [`7f7d34a`](https://github.com/morluto/rea/commit/7f7d34ad7c30a5fe015b642118dd40e8e9ac093d), 2026-11-30 10:08:39 UTC.
+- Latest published release is [rea-agents 7.0.0](https://github.com/morluto/rea/releases/tag/rea-agents-7.0.0), published 2026-11-30 04:45:17 UTC (10:15:17 IST). Current `package.json` version is 7.0.0 and still requires Node `^22.23.4 || ^24.22.1 || >=26.12.1`.
+- Read today: README, package metadata, installation and CLI guides, supported-target matrix, Flutter APK analysis guide, SECURITY.md, LICENSE, current release notes, recent commits and open issues; source files `src/flutter/FlutterBuildProvider.ts`, `src/flutter/FlutterPayloadScan.ts`, `src/domain/flutter/flutterBuildAnalysis.ts` and `src/cli/flutterCommands.ts`.
+- Source confirms that `identify_flutter_build` and `inspect_dart_aot` parse a local APK directly. The provider uses bounded ZIP/ELF reads, streams SHA-256 and Dart snapshot/hash scanning, and records per-ABI library/build-ID facts. It does not run the Flutter engine or recover complete typed Dart source/classes/functions. Native Android class/method analysis is a separate JADX/JDK workflow. REA's security policy also makes clear that it runs with the host user's permissions; target text is untrusted data and static inspection does not authorize launching the target.
+- Open issue [#9346 — structured Kotlin metadata in Android DEX](https://github.com/morluto/rea/issues/9346) remains a feature request; it is not a blocker for Flutter APK build identification.
+- Environment check: Node `v22.16.0`, npm `10.9.2`, Java `21.0.12`; `rea`, ADB, emulator, Flutter, Dart, JADX and Apktool are absent. REA 7.0.0's minimum Node patch version is not met. The CLI invocation was attempted and returned `rea: command not found` (exit 127).
+- The latest main APK artifact `AALA-POS-319` was downloaded from [run #319](https://github.com/govindaala/hotel_app/actions/runs/46262755437). Its ZIP passed `unzip -t`; extracted APK size is 26,675,728 bytes and SHA-256 is `c8d51ff063f5c4c04c4adce23c9847010110fa9a045719bc0ce78fe549c5ee27`. Having the APK now removes the target-file blocker, but REA was **not** executed because the required Node runtime and CLI are unavailable. No actual AALA or competitor app reverse engineering was performed.
+
+### Replica-skill methodology applied
+
+- [Jakeschincariol/replica-skill](https://github.com/Jakeschincariol/replica-skill) remains at main commit [`77c9436`](https://github.com/Jakeschincariol/replica-skill/commit/77c9436fb3d18c3d58169efb8caf4fe906b0dc51); no newer commit was returned.
+- Read and applied `replica-test/SKILL.md`: kept the transport classifier test-first and explicitly covered socket, timeout, HTTP client transport, backend-style, format and state errors.
+- Read and applied `replica-architect/SKILL.md`: kept the failure policy isolated and avoided changing financial/KOT schema or production idempotency without a confirmed identity/constraint contract.
+- Read and applied `replica-recon/SKILL.md` source hierarchy/evidence discipline to today's Petpooja public-source review: vendor claims are not represented as observed screens or workflows.
+
+### India POS public-source benchmark — 2026-11-30
+
+Petpooja was the focused target today. Only official public webpages were opened; no account, paywall or private demo was accessed.
+
+| Target | Source URL and access method | Publicly described workflow | Evidence strength and AALA use |
+|---|---|---|---|
+| Petpooja POS Local | [Offline POS](https://www.petpooja.com/offline-pos) and [Bridge Server explanation](https://blog.petpooja.com/industry-business-guides/bridge-server-works-inside-pos-local/); official public pages, checked 2026-11-30 | Vendor describes bills/KOT/reports stored on an on-premise Bridge Server; billing terminals, KDS and captain devices connect over the restaurant LAN; menu/settings/online orders sync down from cloud; scheduled local backups; claims fully offline billing on one machine and up to five days on a split-server setup | Vendor claim only; no demo observed and no offline duration independently verified. AALA use: evaluate an optional low-cost LAN master for 10–20 outlets only after local transaction/idempotency and recovery are correct. Current per-device SQLite queue is not equivalent to a shared local server. |
+| Petpooja restaurant billing | [Restaurant billing software](https://www.petpooja.com/poss/restaurant-billing-software) and [POS Local hardware setup](https://blog.petpooja.com/industry-business-guides/petpooja-pos-local-hardware-setup-guide/); official public pages, checked 2026-11-30 | Vendor describes multi-terminal/master-station setup, station-wise KOT printers, table/area management, QR/e-bills, same-LAN devices and static-IP/Port 7000 setup handled by its installation team | Vendor claim only. AALA use: record LAN discovery, KOT routing and printer recovery as future acceptance tests; do not copy vendor UI or assume its topology is independently verified. |
+
+**Coverage accounting:** the 15-product shortlist in Section 2 remains intact. No public demo was driven today and no app was inspected with REA. Counts remain **0/15 public demos observed, 0/15 REA app inspections, 0 independently verified competitor feature claims**. Petpooja pages add public vendor-documentation evidence only.
+
+### Remaining risks and next priority
+
+1. P1 tenant-isolation risk remains conditional: migration `20261105100000_custom_menu_and_kot_ready_metrics.sql` grants `anon` and `authenticated` permissive `USING (true)` / `WITH CHECK (true)` policies on `store_custom_menu_items`. Code search found no Supabase Auth sign-in/current-user usage. Production migration status was not inspected; do not change the policy until a server-verifiable identity/store-membership model is designed.
+2. P1 concurrent stock risk remains: checkout still computes an absolute `remaining` value from a client snapshot and writes it back, so simultaneous sales can overwrite each other's deductions. A server-side atomic stock operation and concurrency test need the exact schema contract.
+3. P1 ambiguous KOT/invoice retry identity remains: client memory fingerprints do not survive app restart; timeout-after-commit recovery needs a durable operation ID and server-side uniqueness.
+4. Offline final invoice/payment settlement replay remains unconfirmed; the inspected queue dispatcher covers KOT create/update and counter inventory, not final settlement.
+5. Next: obtain Node >=22.23.4 and run REA Flutter build identification/AOT inspection on the downloaded APK; separately confirm `hotel_kots` ID/unique constraints and replay behavior before designing durable KOT idempotency.
+
+## Daily delta — 2026-11-30 (16:08 IST)
+
+### Additional counter inventory audit and fix
+
+- Re-read PR #39's current counter checkout path. The post-sale counter_inventory.update(...).eq('id', ...) did not request returned rows. PostgREST can return an empty result when RLS or a stale identifier filters the update to zero rows without raising a transport exception; the client could therefore show success and persist a reduced local cache without proof that the server stock row changed.
+- Added hasCounterInventoryUpdateConfirmation(Object? response) to lib/services/counter_inventory_refresh_policy.dart. The counter checkout now requests .select('id') after the update and raises the existing stock-reconciliation warning unless at least one row with an ID is returned.
+- Added regression cases for empty/null responses, a row without an ID, and a confirmed row in test/services/counter_inventory_refresh_policy_test.dart. Test-first commit: c5e4bfc5204595e895f9a8b545f273a0ad36875d; helper commit: eee8aa3ec21b0cc2d05696f22cf3c94627a60eab; screen integration: 5109257ad2b2be6a0b587d97609ff7adba97fd80.
+- Local Flutter/Dart remain unavailable, so the unit tests and flutter analyze were not executed. The GitHub APK workflow compiles the application but does not execute Flutter unit tests.
+
+### Current REA state and readiness
+
+- Canonical repository remains https://github.com/morluto/rea; current main HEAD is 4ca43e2cb20f0edd86cdbf315a9c99c7b9b87468 (2026-11-30 10:22:12 UTC). Latest published release remains rea-agents 7.0.0, published 2026-11-30 04:45:17 UTC. Package metadata confirms MIT and Node ^22.23.4 || ^24.22.1 || >=26.12.1.
+- Read current README, package metadata, supported-target matrix, installation and Flutter APK guides, src/flutter/FlutterBuildProvider.ts, src/cli/flutterCommands.ts, LICENSE, SECURITY and DISCLAIMER. Flutter analysis is local pure APK parsing: it can identify snapshot hashes, per-ABI library digests, GNU build IDs and bounded string-pool projections; it does not execute the APK or recover complete typed Dart source.
+- Runtime check in this container: Node v22.16.0, npm 10.9.2, Java 21.0.12; rea, ADB, emulator, Flutter, Dart, JADX and Apktool are absent. No APK is mounted locally. The PR APK artifact is available from workflow run #322, but REA execution remains blocked by the unsupported Node runtime and absent CLI. No target app was reverse-engineered in this run.
+- Latest REA commit is a Windows console-path validation fix; open issues/PRs were checked. No REA source or tool was modified.
+
+### Petpooja public evidence — 2026-11-30
+
+- POS Local Bridge Server explainer (https://blog.petpooja.com/industry-business-guides/bridge-server-works-inside-pos-local/) and Offline POS product page (https://www.petpooja.com/offline-pos), accessed as public official webpages. Vendor claims: local Bridge Server stores bills/KOT/reports; terminals, KDS and captain devices connect over LAN; menu/settings/online orders sync from cloud; same-machine installation can bill fully offline and a separate server setup is claimed to continue up to five days; scheduled local backups are described. Evidence strength: vendor claim, not independently verified.
+- Petpooja POS Local overview (https://blog.petpooja.com/industry-business-guides/petpooja-pos-local-that-keeps-data-in-house/) explicitly states that offline inventory tracking is available but automatic ingredient consumption/stock deduction on sale is not currently part of POS Local. Evidence strength: vendor claim. AALA implication: reliable recipe/BOM deduction and reconciliation may be a differentiator, but must be proven end-to-end in AALA before claiming parity.
+- Scan & Order (https://www.petpooja.com/poss/scan-and-order) publishes a table QR → menu/cart → OTP validation → KOT flow and an interactive demo; the same page says Scan & Order requires internet on both customer phone and POS. The demo was not clicked through, so evidence remains vendor-published description, not public-demo observed. AALA implication: make QR network requirements and pending order state explicit; never imply customer QR ordering is offline.
+- Coverage remains 15/15 targets in the shortlist; public vendor documentation reviewed, but actual REA app inspections 0/15, public demo workflows independently observed 0/15, independently verified competitor claims 0.
+
+
+## Daily delta — 2026-12-01 (15:10 IST)
+
+### AALA branch and application-code improvement
+
+- Default branch remains `main` at `96cd07a49688a8fe8623340d603495714d1197d0`. PR #39 remains open against that base. The previous PR head was `2a5f5bfee4e3f59bd0b1bb52fc46cb02abf91aa3`; today's application-code commit is `8f64fd0528093e646a89a574c1cf32302a51bf87` on `fix/fail-closed-counter-kot-queue-2026-11-30`.
+- Confirmed ambiguous-commit failure in the counter table KOT path: a network timeout after a successful server insert could cause the client to create a different local UUID for the queued retry. The same logical order could then appear twice in the kitchen.
+- `lib/screens/admin/counter_sale_screen.dart` now creates a UUID and timestamp before the online insert, builds the payload once, and reuses the exact primary key/timestamp/items when a recognized transport failure queues that KOT locally.
+- `lib/main.dart` replays `hotel_kots` using `upsert(..., onConflict: 'id', ignoreDuplicates: true)`. When the timed-out insert already exists, replay does not update its row, so it cannot overwrite a live `preparing`/ `ready` status with the queued `pending` status. The official Supabase Dart upsert reference documents that `ignoreDuplicates: true` ignores conflicts rather than merging existing rows: https://supabase.com/docs/reference/dart/upsert.
+- Added `lib/services/counter_kot_payload.dart` and `test/services/counter_kot_payload_test.dart`. The regression test verifies that online/offline payload variants retain the same ID, creation time, store and items while the source marker differs. This is a payload unit test, not a live PostgREST retry integration test.
+- Application files changed today: `lib/screens/admin/counter_sale_screen.dart`, `lib/main.dart`, new `lib/services/counter_kot_payload.dart`, new `test/services/counter_kot_payload_test.dart`. Commit: `8f64fd0528093e646a89a574c1cf32302a51bf87`.
+- Local `flutter test test/services/counter_kot_payload_test.dart`, `flutter test test/services/counter_inventory_refresh_policy_test.dart`, `flutter analyze` and `dart format --output=none --set-exit-if-changed ...` were attempted; all exited 127 because Flutter/Dart are not installed. The PR APK workflow compiles the app but does not run these unit tests.
+
+### APK workflow delta
+
+- Workflow file remains `.github/workflows/build_akp.yml`; no workflow configuration changed.
+- Latest main Push run is #319, SHA `96cd07a49688a8fe8623340d603495714d1197d0`, success; Build APK, artifact upload and direct main release all succeeded.
+- Before today's code push, PR run #326 for SHA `2a5f5bfee4e3f59bd0b1bb52fc46cb02abf91aa3` completed successfully, with Build APK and artifact upload successful; release was skipped for the PR event.
+- The new code SHA triggered PR run #327 (`8f64fd0528093e646a89a574c1cf32302a51bf87`). At the 15:10 IST check, setup, Android project generation, FileProvider configuration, dependency install and icon generation had succeeded; `Build APK` was in progress and artifact upload/release were pending. No failed step had been reported; the run was not yet complete at that check.
+- Recent #323–#325 cancellations were caused by subsequent commits/concurrency, not build-step failures. Do not manually rerun or dispatch.
+
+### REA repository, current state and execution
+
+- Canonical REA remains https://github.com/morluto/rea; GitHub owner and repository metadata confirm public repo `morluto/rea`, default branch `main`. README title/purpose, package repository URL, docs and MIT license agree.
+- Current REA main tree HEAD: `6d2404983fbc2d5d9778510cecb49e20bc08d948`; latest source commit checked was the 2026-12-01 `.nvmrc`/Husky documentation change. Latest published release: `rea-agents-7.0.0`, 2026-11-30; package version `7.0.0`, MIT. Package metadata requires Node `^22.23.4 || ^24.22.1 || >=26.12.1`.
+- Read today's README, package metadata, LICENSE, installation and CLI docs, Android Flutter analysis guide, `src/flutter/FlutterBuildProvider.ts`, and the current Android/Flutter source/test path inventory. Flutter analysis is pure local APK parsing: snapshot hashes, per-ABI library digests, GNU build IDs and bounded string-pool observations. It does not run the APK or reconstruct complete typed Dart source.
+- Runtime check: Node `v22.16.0`, npm `10.9.2`, Python `3.13.5`; REA CLI, ADB, emulator, Flutter, Dart and JADX are absent. The installed Node is below REA's current engine requirement. No AALA APK was present in the local container, and no authorized competitor app/device session was available. REA CLI execution and all REA app inspections remain blocked; this was repository/source study, not reverse engineering of an app.
+- Current inspection counts remain: shortlist 15/15; public vendor-page research 15/15 (cumulative); public-demo pages 1/15 (TMBill's simplified page, no interactive flow completed); REA app inspection 0/15; independently verified competitor claims 0.
+
+### Replica-skill methodology applied
+
+- Rechecked public repository https://github.com/Jakeschincariol/replica-skill; current main commit remains `77c9436fb3d18c3d58169efb8caf4fe906b0dc51`.
+- Read `replica-test/SKILL.md` and `replica-architect/SKILL.md`. Applied test-first payload cases to the stable KOT identity helper and the architect's idempotency/race principle to reuse the server row's primary key rather than create a new retry identity. No proprietary code/UI was copied.
+
+### India POS public-source benchmark — 2026-12-01
+
+| Target | Source URL and access method | Publicly described behavior | Evidence strength and AALA use |
+|---|---|---|---|
+| NamastePOS | https://namastepos.in/; official public webpage read 2026-12-01 | Vendor says billing and Bluetooth KOT printing work without signal; orders replay on reconnect; “same key on every retry” is claimed to prevent duplicate charges/KOTs; also advertises split payments and inventory/recipe features | Vendor claim only; no demo or app was exercised. Relevant acceptance case: ambiguous commit, stable retry key and exactly-once visible KOT behavior. |
+| RestroPod | https://restropod.com/ and https://restropod.com/restaurant; official public pages read 2026-12-01 | Vendor describes offline billing, local encrypted data, tables/KOT/kitchen screen, recipes/stock, Windows/Android support and a periodic online license check | Vendor claim only; no interactive demo observed. AALA use: compare local-first data ownership and disclose any licensing/network dependency; do not infer sync correctness from offline billing wording. |
+
+- The two rows above add public vendor documentation only. Neither target was inspected with REA. No source, brand, UI, wording or proprietary workflow implementation was copied.
+
+### Current remaining risks and next priorities
+
+1. Concurrent counter stock updates still write an absolute `remaining` value calculated from a client snapshot; two terminals can overwrite each other's deductions. A server-side atomic decrement and concurrency test require schema/constraint review.
+2. Final invoice/payment settlement is still not a durable offline queue operation; the current replay dispatcher covers KOT create/update and counter inventory only. Do not advertise fully offline final billing.
+3. Tenant isolation remains a conditional P1: main migration `20261105100000_custom_menu_and_kot_ready_metrics.sql` defines `anon` and `authenticated` ALL policies with `USING (true)` and `WITH CHECK (true)` on `store_custom_menu_items`. Production application status is unverified; no production policy was inspected or changed.
+4. The new KOT retry change assumes the existing `hotel_kots.id` conflict target used by the current sync path. It does not add a server migration and does not make table/counter invoice settlement idempotent.
+5. Next: confirm PR #327's final APK/artifact status; when a supported Node runtime and local APK are available, execute REA against AALA; then design atomic stock decrement and server-verifiable tenant access with tests before any production migration.
+
