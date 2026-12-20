@@ -25,6 +25,30 @@ Map<String, dynamic> buildCounterKotPayload({
       'Store identity must not be empty',
     );
   }
+  if (tableNo <= 0) {
+    throw ArgumentError.value(
+      tableNo,
+      'tableNo',
+      'A table KOT must reference a positive table number',
+    );
+  }
+  if (items.isEmpty) {
+    throw ArgumentError.value(
+      items,
+      'items',
+      'A table KOT must contain at least one item',
+    );
+  }
+  for (var index = 0; index < items.length; index++) {
+    final quantity = items[index]['qty'];
+    if (quantity is! num || !quantity.isFinite || quantity <= 0) {
+      throw ArgumentError.value(
+        quantity,
+        'items[$index].qty',
+        'KOT item quantity must be a positive number',
+      );
+    }
+  }
 
   return {
     'id': id,
