@@ -86,5 +86,60 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('rejects an invalid table number', () {
+      expect(
+        () => buildCounterKotPayload(
+          id: kotId,
+          storeCode: 'STORE-1',
+          tableNo: 0,
+          tableName: 'Table 0',
+          items: items,
+          customerName: 'Guest',
+          customerPhone: '',
+          createdAt: createdAt,
+          source: 'COUNTER_POS',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects an empty item list', () {
+      expect(
+        () => buildCounterKotPayload(
+          id: kotId,
+          storeCode: 'STORE-1',
+          tableNo: 4,
+          tableName: 'Table 4',
+          items: const [],
+          customerName: 'Guest',
+          customerPhone: '',
+          createdAt: createdAt,
+          source: 'COUNTER_POS',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects items with zero or non-numeric quantity', () {
+      for (final quantity in [0, 'two', null]) {
+        expect(
+          () => buildCounterKotPayload(
+            id: kotId,
+            storeCode: 'STORE-1',
+            tableNo: 4,
+            tableName: 'Table 4',
+            items: [
+              {'name': 'Masala Tea', 'qty': quantity},
+            ],
+            customerName: 'Guest',
+            customerPhone: '',
+            createdAt: createdAt,
+            source: 'COUNTER_POS',
+          ),
+          throwsArgumentError,
+        );
+      }
+    });
   });
 }
