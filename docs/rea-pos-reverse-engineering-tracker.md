@@ -471,3 +471,47 @@ Public official pages were inspected without signing in or opening a customer ac
 3. Offline final invoice/payment settlement replay is still not confirmed.
 4. Conditional RLS risk from the permissive custom-menu migration remains unverified against deployed production policies; no production inspection/write was performed.
 5. Next application task: inspect the full counter sale settlement and offline queue contracts to design durable operation-ID/idempotency tests; do not draft a production migration until the table/constraint contract is confirmed.
+
+
+## Daily delta — 2026-12-20 (15:10 IST)
+
+### AALA code and verification
+
+- Continued the existing `release/dec23-counter-safety` branch from `93dbec755c51bcf7a41387efa6e0369cb95ebf1b`; main remains `3c3d0bfb315ae8ab386bc82a40a1f38e294c65d5`.
+- Test-first change: `test/services/counter_kot_payload_test.dart` now rejects table number 0, an empty KOT item list, and zero/non-numeric/null item quantities. Implementation in `lib/services/counter_kot_payload.dart` now validates those inputs before JSON serialization. This guards the table-KOT boundary against malformed payloads before online insert or offline queueing.
+- New commits: test `ced37fac1186f82adcda748d4552489bb8322862`; implementation `a00b7ba860fa728ad98e8e06bf704d46a4d85943`.
+- Acceptance: valid non-empty KOTs with positive table number and positive numeric item quantities retain the existing payload shape; invalid cases throw `ArgumentError` before any network or local queue action.
+- Verification attempted: `flutter test test/services/counter_kot_payload_test.dart`, `flutter test test/services/counter_inventory_refresh_policy_test.dart`, `flutter analyze`, and `dart format --output=none --set-exit-if-changed lib/services/counter_kot_payload.dart test/services/counter_kot_payload_test.dart`. All blocked with exit 127 because Flutter and Dart are not installed. No test pass or APK build is claimed.
+- Remaining confirmed risk: post-sale stock writes still send a client-calculated absolute stock quantity; concurrent sales can overwrite one another. Safe correction needs a verified server-side atomic stock contract and is not implemented here.
+
+### REA repository study and execution
+
+- Canonical repository reconfirmed: [morluto/rea](https://github.com/morluto/rea), owner `morluto`, repository name/title REA: Reverse Engineer Anything, README purpose, package metadata repository URL, documentation and MIT license all agree. Current package metadata read from main says `rea-agents` 7.1.0 and Node requirement `^22.23.4 || ^24.22.1 || >=26.12.1`; latest release list contains [7.2.0](https://github.com/morluto/rea/releases/tag/rea-agents-7.2.0), published 2026-12-17. Latest observed main commit: [f800bba4de71b8d9532643d1096882776c12502a](https://github.com/morluto/rea/commit/f800bba4de71b8d9532643d1096882776c12502a), 2026-12-20 09:41 UTC.
+- Read today: README, `package.json`, `SECURITY.md`, `LICENSE`, supported-target/installation guidance referenced by README, and recent commits/releases. REA is a local CLI/MCP analysis tool for apps, binaries, websites and recorded activity; it runs with host-user permissions. Static inspection does not authorize launching a target. MIT applies to REA itself; target app terms and rights remain separate.
+- Execution check: local Node is v22.16.0, below REA's declared minimum v22.23.4; `rea`, ADB, emulator, Flutter, Dart, JADX and Apktool are absent; no APK is mounted in this environment. `npx --yes rea-agents@7.2.0 --help` was attempted but timed out without installing/running the tool. Therefore **REA was studied, not executed**; no AALA or competitor app was reverse-engineered. A public GitHub APK artifact exists for run #331 but was not downloaded or inspected with REA in this environment.
+- Next execution prerequisite: provide a compatible Node runtime (>=22.23.4) and local APK plus ADB/emulator/device only if dynamic authorized inspection is required. Start with static inspection of the AALA APK; do not launch or instrument a competitor app without user-authorized access and applicable terms.
+
+### Replica-skill methodology applied
+
+- Read [replica-recon](https://github.com/Jakeschincariol/replica-skill/blob/main/replica-recon/SKILL.md) and [replica-test](https://github.com/Jakeschincariol/replica-skill/blob/main/replica-test/SKILL.md).
+- Applied recon's evidence separation (vendor claim versus observed flow) to today's competitor review. Applied test's fix loop by committing malformed-KOT regression tests before the payload validation implementation. The regression tests are authored but not executed because Dart/Flutter are unavailable.
+
+### Public POS benchmark — 2026-12-20
+
+- [Petpooja restaurant billing](https://www.petpooja.com/poss/restaurant-billing-software), public official webpage: vendor describes multi-terminal/master-station billing, station-specific KOT printers, table/area management, tax/discount configuration. [Petpooja Offline POS](https://www.petpooja.com/offline-pos) describes local bills/KOT/reports and claims up to five days of offline billing with later sync. Evidence strength: **vendor claims only**; no public interactive demo or authorized app session was executed. AALA implication: make LAN/multi-terminal, station routing and offline recovery explicit acceptance tests; do not claim parity based on these pages.
+- [Petpooja Google Play listing](https://play.google.com/store/apps/details?id=com.petpooja.pos), public listing checked 2026-12-20: developer describes KOT, menu modifiers, inventory auto-deduction, day-end, Bluetooth/USB/Wi-Fi printing and offline billing. Evidence strength: **developer-supplied listing**, not independently verified.
+- [PosBytz restaurant features](https://posbytz.com/en/restaurant/features/), public official webpage: vendor describes split/merge bills, table/waiter/QR ordering, KDS station routing, KOT lifecycle and ingredient-level recipe deductions. Evidence strength: **vendor claims only**. AALA implication: keep future parity work behind tests for partial KOT, item-level readiness, recipe deduction and duplicate-safe reconnect.
+- Coverage tracker remains 15 targets (Petpooja, GoFrugal, Restroworks, Rista, PosBytz, TMBill, eZee Optimus, SlickPOS, UrbanPiper, LimeTray, Restrofi, RestroPod, DinePluz, Vemo, NamastePOS). Today's detailed public-source recheck: Petpooja and PosBytz. Public demos observed 0/15; REA app inspections 0/15; independently verified competitor claims 0. UrbanPiper and LimeTray remain integration-layer references, not equivalent full POS products.
+
+### APK workflow observation — 2026-12-20
+
+- Workflow `.github/workflows/build_akp.yml` remains active. Latest Push run #331 on main commit `3c3d0bfb315ae8ab386bc82a40a1f38e294c65d5` succeeded, including APK build, artifact upload and direct release publish: https://github.com/govindaala/hotel_app/actions/runs/47655278326. Artifact `AALA-POS-331` was not expired at the check time (expiry 2026-12-20 19:04 IST).
+- Latest PR run #330 for PR #39 failed at `Build APK`; Gradle could not resolve `com.squareup:javawriter:2.5.0` and `org.ow2.asm:asm:9.1` from Google Maven/Maven Central. Artifact upload and release steps were skipped. This looks like dependency resolution/environment failure from the log; no source-level correction is justified without a reproducible dependency or repository configuration issue. Run #331 subsequently succeeded on main, so main's latest build is green, but PR #39 remains open.
+- Feature branch is not in the workflow's push branch filter; opening a PR against main triggers the PR workflow. No PR was opened in this run.
+
+### Next priority
+
+1. Confirm server-side atomic stock deduction/RPC and database constraints before attempting a concurrency-safe fix.
+2. Inspect settlement retry identity and offline queue persistence across app restart; do not alter production schema or data.
+3. Make a compatible REA runtime and local APK available, then execute static APK analysis before any dynamic target inspection.
+4. Obtain public or user-authorized demo evidence for Petpooja/PosBytz; keep the 15-target coverage counts honest.
