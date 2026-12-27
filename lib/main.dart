@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'services/staff_pin_vault.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'services/whatsapp_bill_share_service.dart';
@@ -186,12 +187,21 @@ void main() async {
   unawaited(VoiceService.init());
 
   final prefs = await prefsFuture;
+  try {
+    await StaffPinVault.instance.migrateLegacyPreferences(prefs);
+  } catch (error) {
+    debugPrint('Secure PIN migration could not finish; cached staff login will fail closed: $error');
+  }
   final bool isLoggedIn = prefs.getBool('is_logged_in') ?? false;
   final String savedRole = prefs.getString('saved_role') ?? '';
   final String savedStoreCode = prefs.getString('saved_store_code') ?? '111';
   final String savedStaffId = prefs.getString('saved_staff_id') ?? '';
-  final String savedStaffPin =
-      prefs.getString('cached_staff_pin_${savedStoreCode}_$savedStaffId') ?? '';
+  String savedStaffPin = '';
+  try {
+    savedStaffPin = await StaffPinVault.instance.readStaffPin(savedStoreCode, savedStaffId) ?? '';
+  } catch (error) {
+    debugPrint('Secure staff PIN unavailable; requiring a fresh login: $error');
+  }
   final String savedHotelName = prefs.getString('saved_hotel_name') ?? 'होटल';
   final int savedTables = prefs.getInt('saved_tables') ?? 10;
   final String savedPartnerId = prefs.getString('saved_active_partner_id') ?? 'P1';
@@ -388,7 +398,7 @@ class _StaffAuthScreenState extends State<StaffAuthScreen> {
             .eq('store_code', code)
             .maybeSingle();
 
-        final cachedMasterPin = prefs.getString('cached_master_pin_$code');
+        final cachedMasterPin = await StaffPinVault.instance.readMasterPin(code);
         final bool isStorePinValid = (restoRes != null &&
                 (restoRes['master_pin'] == storePin || restoRes['pin'] == storePin)) ||
             (cachedMasterPin == storePin);
@@ -422,12 +432,12 @@ class _StaffAuthScreenState extends State<StaffAuthScreen> {
           return;
         }
 
+        await StaffPinVault.instance.writeMasterPin(code, storePin);
         await prefs.setBool('is_logged_in', true);
         await prefs.setString('saved_role', 'counter');
         await prefs.setString('saved_store_code', code);
         await prefs.setString('saved_hotel_name', restoRes?['name'] ?? 'होटल');
         await prefs.setInt('saved_tables', restoRes?['total_tables'] ?? 10);
-        await prefs.setString('cached_master_pin_$code', storePin);
 
         await prefs.setString('saved_active_partner_id', activePartnerId);
         await prefs.setString('saved_active_partner_name', activePartnerName);
@@ -508,19 +518,35 @@ class _StaffAuthScreenState extends State<StaffAuthScreen> {
         if (res != null) authSuccess = true;
       } catch (_) {}
 
-      if (prefs.getString('cached_staff_pin_${code}_$staffId') == pin) {
-        authSuccess = true;
+      try {
+        final cachedStaffPin = await StaffPinVault.instance.readStaffPin(code, staffId);
+        if (cachedStaffPin == pin) authSuccess = true;
+      } catch (error) {
+        debugPrint('Secure staff PIN unavailable for offline login: $error');
       }
     }
 
     if (authSuccess) {
-      await prefs.setBool('is_logged_in', true);
+      var pinStoredSecurely = true;
+      try {
+        await StaffPinVault.instance.writeStaffPin(code, staffId, pin);
+      } catch (error) {
+        pinStoredSecurely = false;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('PIN सुरक्षित सेव नहीं हुआ; अगली बार फिर लॉगिन करना होगा।'),
+            ),
+          );
+        }
+        debugPrint('Staff PIN secure write failed; persistent login disabled: $error');
+      }
+      await prefs.setBool('is_logged_in', pinStoredSecurely);
       await prefs.setString('saved_role', widget.role);
       await prefs.setString('saved_store_code', code);
       await prefs.setString('saved_staff_id', staffId);
       await prefs.setInt('saved_tables', tableCount);
       await prefs.setString('saved_counter_ip', targetIp);
-      await prefs.setString('cached_staff_pin_${code}_$staffId', pin);
 
       if (mounted) {
         if (widget.role == 'waiter') {
@@ -1356,14 +1382,14 @@ class _FullCounterAppState extends State<FullCounterApp> {
                             onConflict: 'store_code,staff_id',
                           );
 
+                          await StaffPinVault.instance.writeStaffPin(widget.storeCode, sId, sPin);
                           setState(() {
                             _staffCache.removeWhere((s) => s['staff_id'] == sId);
                             _staffCache.add(newStaff);
                           });
 
                           final prefs = await SharedPreferences.getInstance();
-                          await prefs.setString('saved_staff_cache_${widget.storeCode}', jsonEncode(_staffCache));
-                          await prefs.setString('cached_staff_pin_${widget.storeCode}_$sId', sPin);
+                          await StaffPinVault.instance.persistStaffCache(prefs, widget.storeCode, _staffCache);
 
                           setDState(() {});
                           Navigator.pop(addCtx);
@@ -1434,12 +1460,13 @@ class _FullCounterAppState extends State<FullCounterApp> {
                                             .eq('store_code', widget.storeCode)
                                             .eq('staff_id', w['staff_id']);
 
+                                        await StaffPinVault.instance.deleteStaffPin(widget.storeCode, w['staff_id'].toString());
                                         setState(() {
                                           _staffCache.removeWhere((s) => s['staff_id'] == w['staff_id']);
                                         });
 
                                         final prefs = await SharedPreferences.getInstance();
-                                        await prefs.setString('saved_staff_cache_${widget.storeCode}', jsonEncode(_staffCache));
+                                        await StaffPinVault.instance.persistStaffCache(prefs, widget.storeCode, _staffCache);
                                         setDState(() {});
                                       } catch (_) {}
                                     },
@@ -1469,12 +1496,13 @@ class _FullCounterAppState extends State<FullCounterApp> {
                                             .eq('store_code', widget.storeCode)
                                             .eq('staff_id', c['staff_id']);
 
+                                        await StaffPinVault.instance.deleteStaffPin(widget.storeCode, c['staff_id'].toString());
                                         setState(() {
                                           _staffCache.removeWhere((s) => s['staff_id'] == c['staff_id']);
                                         });
 
                                         final prefs = await SharedPreferences.getInstance();
-                                        await prefs.setString('saved_staff_cache_${widget.storeCode}', jsonEncode(_staffCache));
+                                        await StaffPinVault.instance.persistStaffCache(prefs, widget.storeCode, _staffCache);
                                         setDState(() {});
                                       } catch (_) {}
                                     },
@@ -1518,9 +1546,13 @@ class _FullCounterAppState extends State<FullCounterApp> {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString('saved_staff_cache_${widget.storeCode}');
     if (saved != null) {
-      _staffCache = List<Map<String, dynamic>>.from(jsonDecode(saved))
+      final cachedRows = List<Map<String, dynamic>>.from(jsonDecode(saved))
           .where((staff) => staff['is_active'] != false)
           .toList();
+      _staffCache = await StaffPinVault.instance.hydrateStaffPins(
+        cachedRows,
+        fallbackStoreCode: widget.storeCode,
+      );
     }
     try {
       final res = await Supabase.instance.client
@@ -1528,10 +1560,14 @@ class _FullCounterAppState extends State<FullCounterApp> {
           .select()
           .eq('store_code', widget.storeCode)
           .timeout(const Duration(seconds: 5));
-      _staffCache = List<Map<String, dynamic>>.from(res)
+      final cloudRows = List<Map<String, dynamic>>.from(res)
           .where((staff) => staff['is_active'] != false)
           .toList();
-      await prefs.setString('saved_staff_cache_${widget.storeCode}', jsonEncode(_staffCache));
+      _staffCache = await StaffPinVault.instance.hydrateStaffPins(
+        cloudRows,
+        fallbackStoreCode: widget.storeCode,
+      );
+      await StaffPinVault.instance.persistStaffCache(prefs, widget.storeCode, _staffCache);
     } catch (error) {
       debugPrint('Staff cache cloud refresh failed; using saved staff: $error');
     }
@@ -3676,7 +3712,12 @@ class _FullWaiterAppState extends State<FullWaiterApp> {
               onPressed: () async {
                 final enteredPin = pinCtrl.text.trim();
                 final prefs = await SharedPreferences.getInstance();
-                final savedMasterPin = prefs.getString('cached_master_pin_${widget.storeCode}');
+                String? savedMasterPin;
+                try {
+                  savedMasterPin = await StaffPinVault.instance.readMasterPin(widget.storeCode);
+                } catch (error) {
+                  debugPrint('Secure master PIN unavailable: $error');
+                }
 
                 bool isAuthorized = (savedMasterPin != null && enteredPin == savedMasterPin);
 
@@ -3689,7 +3730,7 @@ class _FullWaiterAppState extends State<FullWaiterApp> {
                         .maybeSingle();
                     if (res != null && (res['master_pin'] == enteredPin || res['pin'] == enteredPin)) {
                       isAuthorized = true;
-                      await prefs.setString('cached_master_pin_${widget.storeCode}', enteredPin);
+                      await StaffPinVault.instance.writeMasterPin(widget.storeCode, enteredPin);
                     }
                   } catch (_) {}
                 }
