@@ -13,7 +13,7 @@ class StaffPinVault {
   static final StaffPinVault instance = StaffPinVault._();
 
   static const FlutterSecureStorage _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(resetOnError: true),
   );
 
   static const String _staffCachePrefix = 'saved_staff_cache_';
@@ -136,6 +136,30 @@ class StaffPinVault {
         safeRows.add(row);
       }
       await preferences.setString(cacheKey, jsonEncode(safeRows));
+    }
+
+    final knownStoreCodes = <String>{
+      ...cacheKeys.map((key) => key.substring(_staffCachePrefix.length)),
+      preferences.getString('saved_store_code') ?? '',
+    }..removeWhere((code) => code.isEmpty);
+    final storeCodesByLength = knownStoreCodes.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final remainingLegacyStaffKeys = preferences
+        .getKeys()
+        .where((key) => key.startsWith(_legacyStaffPrefix))
+        .toList();
+    for (final legacyKey in remainingLegacyStaffKeys) {
+      for (final storeCode in storeCodesByLength) {
+        final keyPrefix = '$_legacyStaffPrefix${storeCode}_';
+        if (!legacyKey.startsWith(keyPrefix)) continue;
+        final staffId = legacyKey.substring(keyPrefix.length);
+        final legacyPin = preferences.getString(legacyKey);
+        if (staffId.isNotEmpty && legacyPin != null && legacyPin.isNotEmpty) {
+          await writeStaffPin(storeCode, staffId, legacyPin);
+          await preferences.remove(legacyKey);
+        }
+        break;
+      }
     }
 
     final savedStoreCode = preferences.getString('saved_store_code') ?? '';

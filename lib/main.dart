@@ -527,18 +527,21 @@ class _StaffAuthScreenState extends State<StaffAuthScreen> {
     }
 
     if (authSuccess) {
+      var pinStoredSecurely = true;
       try {
         await StaffPinVault.instance.writeStaffPin(code, staffId, pin);
       } catch (error) {
+        pinStoredSecurely = false;
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('सुरक्षित PIN स्टोरेज उपलब्ध नहीं है। कृपया डिवाइस जाँचें।')),
+            const SnackBar(
+              content: Text('PIN सुरक्षित सेव नहीं हुआ; अगली बार फिर लॉगिन करना होगा।'),
+            ),
           );
         }
-        debugPrint('Staff PIN secure write failed: $error');
-        return;
+        debugPrint('Staff PIN secure write failed; persistent login disabled: $error');
       }
-      await prefs.setBool('is_logged_in', true);
+      await prefs.setBool('is_logged_in', pinStoredSecurely);
       await prefs.setString('saved_role', widget.role);
       await prefs.setString('saved_store_code', code);
       await prefs.setString('saved_staff_id', staffId);
